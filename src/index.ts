@@ -2,9 +2,8 @@ import { join } from "node:path";
 import type { Plugin, PluginContext } from "rollup";
 import spdxExpressionParse from "spdx-expression-parse";
 import * as CDX from "@cyclonedx/cyclonedx-library";
-import type { ComponentType } from "@cyclonedx/cyclonedx-library/Enums";
 
-import { convertOrganizationalEntityOptionToModel, PLUGIN_ID, generatePackageId } from "./helpers";
+import { PLUGIN_ID, generatePackageId } from "./helpers";
 import { autoRegisterTools } from "./tools";
 import { DEFAULT_OPTIONS, type RollupPluginSbomOptions } from "./options";
 import { getAllExternalModules } from "./analyzer";
@@ -15,8 +14,11 @@ import {
     aggregateDependencyInfoByModuleId,
     aggregateDependencyInfoByModulePath,
 } from "./dependency-info-registry";
-import { readPackage, type NormalizedPackageJson } from "./package-reader";
+import { type NormalizedPackageJson } from "./package-reader";
 import { composePackageUrlFromPackageJson } from "./purl";
+import { METADATA_MAPPINGS } from "./option-mappings/metadata";
+import { applyOptionMappings, type MappingContext } from "./option-mappings";
+import { ROOT_COMPONENT_MAPPINGS, resolveRootComponent } from "./option-mappings/root-component";
 
 /**
  * Plugin to generate CycloneDX SBOMs for your application or library
@@ -42,12 +44,9 @@ export default function rollupPluginSbom(userOptions?: RollupPluginSbomOptions):
         cdxLicenseFactory,
     );
 
-    const jsonSerializer = new CDX.Serialize.JsonSerializer(
-        new CDX.Serialize.JSON.Normalize.Factory(CDX.Spec.SpecVersionDict[options.specVersion]!),
-    );
-    const xmlSerializer = new CDX.Serialize.XmlSerializer(
-        new CDX.Serialize.XML.Normalize.Factory(CDX.Spec.SpecVersionDict[options.specVersion]!),
-    );
+    const spec = CDX.Spec.SpecVersionDict[options.specVersion]!;
+    const jsonSerializer = new CDX.Serialize.JsonSerializer(new CDX.Serialize.JSON.Normalize.Factory(spec));
+    const xmlSerializer = new CDX.Serialize.XmlSerializer(new CDX.Serialize.XML.Normalize.Factory(spec));
 
     function processExternalModuleForBom(context: PluginContext, mod: ExternalModuleInfo) {
         const dependencyInfo = dependencyInfoRegistry.get(mod.modulePath);
@@ -135,60 +134,34 @@ export default function rollupPluginSbom(userOptions?: RollupPluginSbomOptions):
     return {
         name: PLUGIN_ID,
         async buildStart() {
-            bom = new CDX.Models.Bom({
-                metadata: new CDX.Models.Metadata({
-                    supplier: options.supplier && convertOrganizationalEntityOptionToModel(options.supplier),
-                    properties:
-                        options.properties &&
-                        new CDX.Models.PropertyRepository(
-                            options.properties.map(({ name, value }) => new CDX.Models.Property(name, value)),
-                        ),
-                }),
-            });
+            bom = new CDX.Models.Bom();
             dependencyInfoRegistry = createDependencyInfoRegistry();
             registeredModules = new Map();
             rootComponent = undefined;
             rootPackageJson = undefined;
 
-            // autoregister root entry when starting the build
-            if (options.autodetect) {
-                try {
-                    this.debug(`Autodetection enabled, trying to resolve root component`);
-                    const rootPkg = await readPackage(process.cwd());
-                    if (rootPkg) {
-                        this.info(`Detected root ${rootPkg.name} v${rootPkg.version}`);
-                        rootPackageJson = rootPkg;
+            const mappingContext: MappingContext = {
+                spec,
+                outFormats: options.outFormats,
+                debug: (message) => this.debug(message),
+                info: (message) => this.info(message),
+                warn: (message) => this.warn(message),
+                error: (message, cause) =>
+                    this.error(cause === undefined ? message : { message, meta: { error: cause } }),
+            };
+            applyOptionMappings(bom.metadata, METADATA_MAPPINGS, options, mappingContext, { targetName: "metadata" });
 
-                        rootComponent = cdxComponentBuilder.makeComponent(
-                            rootPkg,
-                            options.rootComponentType as ComponentType,
-                        );
-                        if (!rootComponent) {
-                            this.error({
-                                message: `could not construct root component`,
-                            });
-                        }
-
-                        rootComponent.version = rootPkg.version;
-                        const rootComponentPurl = composePackageUrlFromPackageJson(rootPkg);
-                        if (rootComponentPurl) {
-                            rootComponent.purl = rootComponentPurl.toString();
-                            rootComponent.bomRef.value = rootComponentPurl.toString();
-                        } else {
-                            this.warn(`Failed to compose package URL for ${rootPkg.name}@${rootPkg.version}`);
-                        }
-
-                        bom.metadata.component = rootComponent;
-                    }
-                } catch (err) {
-                    this.error({
-                        message: `autodetection failed: ${err instanceof Error ? err.message : err}`,
-                        meta: {
-                            error: err,
-                        },
-                    });
-                }
+            // resolve the root component and apply the configured root component options
+            const resolvedRoot = await resolveRootComponent(mappingContext, options, cdxComponentBuilder);
+            rootComponent = resolvedRoot.component;
+            rootPackageJson = resolvedRoot.packageJson;
+            if (rootComponent) {
+                bom.metadata.component = rootComponent;
             }
+            applyOptionMappings(rootComponent, ROOT_COMPONENT_MAPPINGS, options, mappingContext, {
+                targetName: "root component",
+                missingTargetHint: `Enable "autodetect" or set "rootComponentName".`,
+            });
 
             // add lifecycle on build start
             bom.metadata.lifecycles.add(CDX.Enums.LifecyclePhase.Build);

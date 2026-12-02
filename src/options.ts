@@ -23,6 +23,72 @@ export interface RollupPluginSbomOptions {
      */
     rootComponentType?: `${Enums.ComponentType}`;
     /**
+     * Name of the root component, used only when `autodetect` is disabled.
+     * Without it, no root component is created when autodetection is disabled.
+     * @since 5.1.0
+     */
+    rootComponentName?: string | undefined;
+    /**
+     * Version of the root component, used only when `autodetect` is disabled.
+     * @since 5.1.0
+     */
+    rootComponentVersion?: string | undefined;
+    /**
+     * Additional external references of the root component (`metadata.component.externalReferences`).
+     * They are added alongside the references detected from the `package.json`, exact duplicates are skipped.
+     * Types which are not supported by the configured `specVersion` are skipped with a warning.
+     * @since 5.1.0
+     * @see https://cyclonedx.org/docs/1.7/json/#metadata_component_externalReferences
+     */
+    rootComponentExternalReferences?:
+        { url: string; type: `${Enums.ExternalReferenceType}`; comment?: string }[] | undefined;
+    /**
+     * URL of the version control system, added as external reference of type `vcs`
+     * unless the root component already has one (e.g. from the `repository` field of the `package.json`).
+     * @since 5.1.0
+     */
+    rootComponentVCS?: string | undefined;
+    /**
+     * URL of the build system, added as external reference of type `build-system`
+     * unless the root component already has one.
+     * @since 5.1.0
+     */
+    rootComponentBuildSystem?: string | undefined;
+    /**
+     * Additional properties of the root component (`metadata.component.properties`).
+     * Not to be confused with {@link properties}, which are written to `metadata.properties`.
+     * @since 5.1.0
+     */
+    rootComponentProperties?: { name: string; value: string }[] | undefined;
+    /**
+     * The organization that supplied the root component (`metadata.component.supplier`).
+     * Not to be confused with {@link supplier}, which is written to `metadata.supplier`.
+     * @since 5.1.0
+     */
+    rootComponentSupplier?: OrganizationalEntityOption | undefined;
+    /**
+     * Description of the root component, replaces the description from the `package.json`
+     * @since 5.1.0
+     */
+    rootComponentDescription?: string | undefined;
+    /**
+     * The person(s) or organization(s) that published the root component
+     * @since 5.1.0
+     */
+    rootComponentPublisher?: string | undefined;
+    /**
+     * Copyright notice of the root component
+     * @since 5.1.0
+     */
+    rootComponentCopyright?: string | undefined;
+    /**
+     * CPE of the root component (CPE 2.2 or 2.3 format). Invalid values fail the build.
+     * @since 5.1.0
+     * @example
+     * "cpe:2.3:a:acme:my-app:1.0.0:*:*:*:*:*:*:*"
+     */
+    rootComponentCpe?: string | undefined;
+    /**
      * Output directory to use, defaults to `"cyclonedx"`.
      * Note: you don't need to prefix the build output path as the plugin
      * uses the internal file emitter to write files.
@@ -67,8 +133,9 @@ export interface RollupPluginSbomOptions {
      */
     includeWellKnown?: boolean;
     /**
-     * The organization that supplied the component that the BOM describes.
+     * The organization that supplied the component that the BOM describes, written to `metadata.supplier`.
      * The supplier may often be the manufacturer, but may also be a distributor or repackager.
+     * Use {@link rootComponentSupplier} to set `metadata.component.supplier` instead.
      * @since 1.1.0
      */
     supplier?: OrganizationalEntityOption | undefined;
@@ -130,4 +197,15 @@ export const DEFAULT_OPTIONS = {
     collectLicenseEvidence: false,
     beforeCollect: undefined,
     afterCollect: undefined,
+    rootComponentName: undefined,
+    rootComponentVersion: undefined,
+    rootComponentExternalReferences: undefined,
+    rootComponentVCS: undefined,
+    rootComponentBuildSystem: undefined,
+    rootComponentProperties: undefined,
+    rootComponentSupplier: undefined,
+    rootComponentDescription: undefined,
+    rootComponentPublisher: undefined,
+    rootComponentCopyright: undefined,
+    rootComponentCpe: undefined,
 } satisfies RollupPluginSbomOptions;

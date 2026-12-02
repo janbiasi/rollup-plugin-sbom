@@ -116,6 +116,56 @@ export default defineConfig({
 | `supplier`          | -             | Provide organizational entity information                                                   |
 | `beforeCollect`     | -             | Enhance the BOM before before collecting dependencies                                       |
 | `afterCollect`      | -             | Transform the BOM before after collecting dependencies                                      |
+| `rootComponent*`    | -             | Describe the root component, see [Root Component](#root-component)                          |
+
+#### Root Component
+
+The root component (`metadata.component`) is the component the SBOM describes. By default it's detected from the
+`package.json` of your project. The following options add to or replace what was detected. Lists are appended to
+the detected values, single values replace them.
+
+| Name                              | Written to                            | Description                                                                                                               |
+| --------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `rootComponentName`               | `name`                                | Name of the root component, only used when `autodetect` is `false`                                                        |
+| `rootComponentVersion`            | `version`                             | Version of the root component, only used when `autodetect` is `false`                                                     |
+| `rootComponentExternalReferences` | `externalReferences`                  | List of `{ url, type, comment? }` references, added alongside the detected ones                                           |
+| `rootComponentVCS`                | `externalReferences` (`vcs`)          | URL of the version control system, only added if no `vcs` reference exists (e.g. from `repository` in the `package.json`) |
+| `rootComponentBuildSystem`        | `externalReferences` (`build-system`) | URL of the build system, only added if no `build-system` reference exists                                                 |
+| `rootComponentProperties`         | `properties`                          | List of `{ name, value }` properties                                                                                      |
+| `rootComponentSupplier`           | `supplier`                            | The organization that supplied the root component, same shape as `supplier`                                               |
+| `rootComponentDescription`        | `description`                         | Description, replaces the one from the `package.json`                                                                     |
+| `rootComponentPublisher`          | `publisher`                           | The person(s) or organization(s) that published the component                                                             |
+| `rootComponentCopyright`          | `copyright`                           | Copyright notice                                                                                                          |
+| `rootComponentCpe`                | `cpe`                                 | CPE 2.2 or 2.3 string, invalid values fail the build                                                                      |
+
+```js
+sbom({
+  rootComponentVCS: "https://github.com/acme/my-app",
+  rootComponentBuildSystem: "https://ci.example.com/acme/my-app",
+  rootComponentExternalReferences: [
+    { url: "mailto:team-a@example.com", type: "support", comment: "Team A" },
+    { url: "https://chat.example.com/team-a", type: "chat" },
+  ],
+  rootComponentSupplier: {
+    name: "Acme Inc.",
+    url: ["https://example.com"],
+    contact: [{ email: "security@example.com" }],
+  },
+});
+```
+
+> [!NOTE]
+> Two pairs of options look alike but are written to different fields:
+> `supplier` writes `metadata.supplier`, `rootComponentSupplier` writes `metadata.component.supplier`, and
+> `properties` writes `metadata.properties`, `rootComponentProperties` writes `metadata.component.properties`.
+
+Without a root component (`autodetect: false` and no `rootComponentName`) the `rootComponent*` options are ignored with a
+warning. A root component built from `rootComponentName` has no package URL, and its dependencies are only linked when a
+`package.json` exists. References with a type the configured `specVersion` doesn't support are skipped with a warning.
+
+Authors and manufacturer of the root component aren't supported yet, as the underlying CycloneDX library doesn't model
+them, and the legacy `author` field is deprecated since CycloneDX 1.6. Use `beforeCollect` for anything not covered by
+these options.
 
 ### Optional Peer Dependencies
 
